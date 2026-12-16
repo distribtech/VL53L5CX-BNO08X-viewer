@@ -222,6 +222,55 @@
 - **AliExpress:** самое дешёвое (около $2–3 за 20 моторов), но доставка долгая.
 - Неопреновый пояс: аптеки, спортивные магазины, Rozetka.
 
+### Ссылки на AliExpress
+
+Это ссылки на **поиск**, а не на конкретные объявления: объявления часто меняются. В колонке справа — что именно выбирать.
+
+**Электроника**
+
+| Что | Поиск на AliExpress | Что выбирать |
+|---|---|---|
+| Вибромотор 1034 (основной) | [1034 vibration motor](https://www.aliexpress.com/w/wholesale-1034-vibration-motor.html) | 3 В, коллекторный (не BLDC), с проводками и клейкой основой. 20–30 шт. |
+| Вибромотор 1027 | [1027 vibration motor](https://www.aliexpress.com/w/wholesale-1027-vibration-motor.html) | То же, 10–20 шт. для сравнения |
+| Цилиндрический в капсуле (на пробу) | [encapsulated vibration motor 3V](https://www.aliexpress.com/w/wholesale-encapsulated-vibration-motor-3V.html) | Диаметр 6–7 мм, 3 В, 4–5 шт. |
+| PCA9685 | [PCA9685 module](https://www.aliexpress.com/w/wholesale-PCA9685-module.html) | Синяя плата «16 Channel 12-bit PWM Servo Driver», 2 шт. |
+| ULN2803A | [ULN2803A DIP](https://www.aliexpress.com/w/wholesale-ULN2803A-DIP.html) | Корпус **DIP-18** (не SOP), 5–10 шт. |
+| Панелька DIP-18 | [DIP 18 pin IC socket](https://www.aliexpress.com/w/wholesale-DIP-18-pin-IC-socket.html) | Несколько штук |
+| Резисторы 10 Ом | [resistor kit 1/4W](https://www.aliexpress.com/w/wholesale-resistor-kit-1%2F4W.html) | Набор 1/4 Вт (там будет 10 Ом) или отдельно «10 ohm 1/4W» |
+| Конденсаторы 100 нФ | [ceramic capacitor 104 100nF](https://www.aliexpress.com/w/wholesale-ceramic-capacitor-104-100nF.html) | Маркировка «104», 50–100 шт. |
+| Конденсатор 1000 мкФ | [1000uF 16V electrolytic capacitor](https://www.aliexpress.com/w/wholesale-1000uF-16V-electrolytic-capacitor.html) | 10–16 В |
+| USB-разъём с клеммами | [USB A male terminal breakout](https://www.aliexpress.com/w/wholesale-USB-A-male-terminal-breakout.html) | USB-A «папа» с винтовыми клеммами |
+
+**Макетирование, провода, разъёмы**
+
+| Что | Поиск на AliExpress | Что выбирать |
+|---|---|---|
+| Беспаечная макетка | [breadboard 830](https://www.aliexpress.com/w/wholesale-breadboard-830.html) | На 830 точек |
+| Перфоплата | [perfboard 7x9 double side](https://www.aliexpress.com/w/wholesale-perfboard-7x9-double-side.html) | 7×9 см, двусторонняя |
+| Провода Dupont | [dupont jumper wire](https://www.aliexpress.com/w/wholesale-dupont-jumper-wire.html) | Набор M-M, M-F |
+| Шлейф 20 жил | [20 pin flat ribbon cable](https://www.aliexpress.com/w/wholesale-20-pin-flat-ribbon-cable.html) | Шаг 1,27 мм, 1–2 м |
+| Разъёмы IDC-20 | [IDC 20 pin connector 2.54](https://www.aliexpress.com/w/wholesale-IDC-20-pin-connector-2.54.html) | «Мама» на шлейф + штыревая на плату |
+| Разъёмы для сменных подушечек | [JST PH 2.0 2pin cable male female](https://www.aliexpress.com/w/wholesale-JST-PH-2.0-2pin-cable-male-female.html) | **Готовые с проводками** (pre-crimped), пары «папа + мама», 20 пар |
+| Провод силиконовый | [28AWG silicone wire](https://www.aliexpress.com/w/wholesale-28AWG-silicone-wire.html) | Красный и чёрный, по 5 м |
+| Термоусадка | [heat shrink tube kit](https://www.aliexpress.com/w/wholesale-heat-shrink-tube-kit.html) | Набор, тонкие диаметры 1,5–3 мм |
+
+**Механика**
+
+| Что | Поиск на AliExpress | Что выбирать |
+|---|---|---|
+| Липучка-кружочки | [velcro dots adhesive 20mm](https://www.aliexpress.com/w/wholesale-velcro-dots-adhesive-20mm.html) | 20–25 мм, клейкая основа; нужна сторона с **крючками** |
+| EVA / поролон | [EVA foam sheet 5mm](https://www.aliexpress.com/w/wholesale-EVA-foam-sheet-5mm.html) | 5–10 мм |
+| Неопреновый пояс | [neoprene waist trimmer belt](https://www.aliexpress.com/w/wholesale-neoprene-waist-trimmer-belt.html) | Ширина 15–20 см, на липучке (можно и в аптеке / спортмагазине в Киеве) |
+| Корпус для электроники | [plastic project box 100x60x25](https://www.aliexpress.com/w/wholesale-plastic-project-box-100x60x25.html) | Примерно 100×60×30 мм |
+| Нагрудное крепление | [chest mount harness action camera](https://www.aliexpress.com/w/wholesale-chest-mount-harness-action-camera.html) | Как для GoPro |
+
+**Советы по заказу:**
+
+- Мелочь (резисторы, конденсаторы, термоусадку) брать наборами — дешевле, чем поштучно.
+- Моторы заказать у 2–3 разных продавцов: качество монеток разное, а доставка идёт 2–4 недели.
+- Повербанк (5 В, от 2 А) выгоднее купить в Украине, чтобы не ждать.
+- Смотреть на количество заказов и отзывы; хорошо, если в описании мотора указаны ток и напряжение.
+
 ## 6. Порядок сборки и проверки (без новой прошивки)
 
 Эти проверки можно делать сразу, как придут детали, ещё до того, как будет написан код.
