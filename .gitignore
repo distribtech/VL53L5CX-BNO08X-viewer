@@ -20,3 +20,4 @@ venv/
 # Datasheets (link to official sources instead)
 *.pdf
 !docs/haptic/*.pdf
+!docs/sonification/*.pdf

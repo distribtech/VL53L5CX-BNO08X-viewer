@@ -52,28 +52,45 @@
       </div>
       <div class="small">ToF rate: <span id="tof-freq">-</span> Hz</div>
     </div>
-    <div class="card">
-      <div class="title">Sonification</div>
+    <div class="card" id="sound-card">
+      <div class="title">Звук (Sonification)</div>
       <div class="small">
-        <button id="audio-toggle" type="button">Enable Audio</button>
-        <span id="audio-state">off</span>
+        <button id="audio-toggle" type="button">Увімкнути звук (A)</button>
+        <span id="audio-state">вимк.</span>
+        <button id="speak-btn" type="button">Сказати (S)</button>
+        <button id="sweep-btn" type="button">Огляд (Пробіл)</button>
       </div>
-      <div class="small">Algorithm:
+      <div class="small">Режим:
         <select id="sonify-algo">
-          <option value="nearest_ping">Nearest Ping</option>
-          <option value="sweep_melody">Sweep Melody</option>
-          <option value="stereo_bands">Stereo Bands</option>
-          <option value="depth_triad">Depth Triad</option>
+          <option value="parktronic">1 · Парктронік (Parktronic)</option>
+          <option value="sectors">2 · Сектори (Sectors)</option>
+          <option value="free_path">3 · Вільний прохід (Free path)</option>
         </select>
       </div>
-      <div class="small">Volume:
-        <input id="sonify-volume" type="range" min="0" max="100" value="35">
+      <div class="small">Гучність:
+        <input id="sonify-volume" type="range" min="0" max="100" value="40">
       </div>
-      <div class="small">Rate:
-        <input id="sonify-rate" type="range" min="4" max="20" value="10">
-        <span id="sonify-rate-value">10</span> Hz
+      <div class="small">Тиша далі ніж:
+        <input id="silence-range" type="range" min="10" max="35" value="20">
+        <span id="silence-range-value">2.0</span> м
       </div>
-      <div class="small" id="sonify-help">Nearest obstacle ping (stereo pan + depth pitch)</div>
+      <div class="small">Критична зона:
+        <input id="critical-range" type="range" min="25" max="80" value="45">
+        <span id="critical-range-value">0.45</span> м
+      </div>
+      <details class="small">
+        <summary>Налаштування</summary>
+        <div><label><input id="opt-floor" type="checkbox"> Прибирати підлогу (IMU)</label></div>
+        <div>Висота сенсора: <input id="sensor-height" type="number" min="0.5" max="2.0" step="0.05" value="1.30" style="width:60px"> м
+          <button id="calib-btn" type="button">Калібрувати (C)</button></div>
+        <div><label><input id="opt-weak" type="checkbox" checked> Статуси 6/9 з підтвердженням у 2 кадрах</label></div>
+        <div><label><input id="opt-blind" type="checkbox" checked> Сигнал «сенсор не бачить»</label></div>
+        <div><label><input id="opt-mirror-x" type="checkbox"> Дзеркально ліво/право</label>
+          <label><input id="opt-flip-y" type="checkbox"> Перевернути верх/низ</label></div>
+      </details>
+      <div class="small" id="sonify-help">Тиша, поки шлях вільний; ближче = частіше</div>
+      <div class="small">Стан: <span id="sound-status">-</span></div>
+      <div class="small">Затримка: <span id="latency">-</span></div>
     </div>
     <div class="card">
       <div class="small">Frame: <span id="frame">-</span></div>
@@ -114,9 +131,22 @@
     const audioStateEl = document.getElementById("audio-state");
     const sonifyAlgoEl = document.getElementById("sonify-algo");
     const sonifyVolumeEl = document.getElementById("sonify-volume");
-    const sonifyRateEl = document.getElementById("sonify-rate");
-    const sonifyRateValueEl = document.getElementById("sonify-rate-value");
     const sonifyHelpEl = document.getElementById("sonify-help");
+    const speakBtn = document.getElementById("speak-btn");
+    const sweepBtn = document.getElementById("sweep-btn");
+    const silenceRangeEl = document.getElementById("silence-range");
+    const silenceRangeValueEl = document.getElementById("silence-range-value");
+    const criticalRangeEl = document.getElementById("critical-range");
+    const criticalRangeValueEl = document.getElementById("critical-range-value");
+    const optFloorEl = document.getElementById("opt-floor");
+    const sensorHeightEl = document.getElementById("sensor-height");
+    const calibBtn = document.getElementById("calib-btn");
+    const optWeakEl = document.getElementById("opt-weak");
+    const optBlindEl = document.getElementById("opt-blind");
+    const optMirrorXEl = document.getElementById("opt-mirror-x");
+    const optFlipYEl = document.getElementById("opt-flip-y");
+    const soundStatusEl = document.getElementById("sound-status");
+    const latencyEl = document.getElementById("latency");
 
     const container = document.getElementById("view");
     const scene = new THREE.Scene();
@@ -193,17 +223,51 @@
     let dirs = [];
     let latestFrame = null;
 
+    // ---------------------------------------------------------------
+    // Sonification v2 ("парктронік"), див. docs/sonification/02_dev_plan.md
+    // Принципи: тиша, поки шлях вільний; відстань = темп біпів (BRR);
+    // напрямок = 3 позиції панорами (L/C/R); рівень голови = вищий тон
+    // і інший тембр; не більше 3 потоків; окремий сигнал «не бачу».
+    // ---------------------------------------------------------------
     const sonifyAlgorithmInfo = {
-      nearest_ping: "Nearest obstacle ping (stereo pan + depth pitch)",
-      sweep_melody: "Column sweep melody (left-to-right scanning)",
-      stereo_bands: "Left/center/right nearest zones as 3 stereo tones",
-      depth_triad: "Three closest obstacles as a depth-weighted chord"
+      parktronic: "Тиша, поки шлях вільний; найближча перешкода: ближче = частіше, ліво/центр/право, голова = вищий тон",
+      sectors: "Три сектори (ліво/центр/право), у кожному своя найближча перешкода і свій тембр",
+      free_path: "Тиша, поки попереду вільно; інакше тихий тон з боку найвільнішого напрямку"
+    };
+
+    const SND = {
+      pans: [-0.8, 0, 0.8],          // L / C / R
+      bodyFreq: [440, 523.25, 440],  // базовий тон для секторів
+      headSemitones: 7,              // рівень голови: +7 півтонів
+      beepSec: 0.06,                 // тривалість біпа
+      attackSec: 0.006,              // атака/спад, без клацань
+      maxRateHz: 10,                 // темп на межі критичної зони
+      minRateHz: 1,                  // темп на межі тиші
+      hysteresisM: 0.2,              // вимкнення потоку на 0.2 м далі за поріг
+      emaAlpha: 0.5,                 // згладжування відстані
+      floorMarginM: 0.15,            // точки нижче цього над підлогою = підлога
+      ceilingM: 2.2,                 // точки вище = стеля, ігноруємо
+      headAboveSensorM: 0.2,         // вище сенсора на стільки = рівень голови
+      blindFraction: 0.1,            // частка валідних зон, нижче = «не бачу»
+      blindHoldMs: 2000,
+      blindRepeatMs: 2500,
+      streamLostMs: 1000
     };
 
     let audioCtx = null;
-    let sonifyTimer = null;
     let audioEnabled = false;
-    let sweepColumn = 0;
+    let audioLoopTimer = null;
+    let lastFrameNo = null;
+    let lastFrameAt = 0;
+    let lastStreamOkAt = 0;
+    let prevStatus = [];
+    let prevDist = [];
+    let calibQuat = null;            // THREE.Quaternion, поза «стою рівно»
+    let scene3 = null;               // останній оброблений кадр для звуку
+    let lowValidSince = null;
+    let lastBlindCueAt = 0;
+    let sweepRunning = false;
+    const streams = [0, 1, 2].map((i) => ({ active: false, d: null, head: false, next: 0, sector: i }));
 
     function zoneDir(idx, grid) {
       const row = Math.floor(idx / grid);
@@ -240,155 +304,323 @@
       return (grid * grid === zoneCount) ? grid : 8;
     }
 
-    function zoneToPan(index, zoneCount) {
-      const grid = gridSizeForZoneCount(zoneCount);
-      const col = index % grid;
-      return grid <= 1 ? 0 : (col / (grid - 1)) * 2 - 1;
+    // Колонка/рядок зони з урахуванням дзеркалення.
+    function zoneColRow(index, grid) {
+      let col = index % grid;
+      let row = Math.floor(index / grid);
+      if (optMirrorXEl.checked) col = grid - 1 - col;
+      if (optFlipYEl.checked) row = grid - 1 - row;
+      return { col, row };
     }
 
-    function zoneToRow(index, zoneCount) {
-      const grid = gridSizeForZoneCount(zoneCount);
-      return Math.floor(index / grid);
+    // 3 сектори: L / C / R
+    function colToSector(col, grid) {
+      if (grid <= 4) return col === 0 ? 0 : (col === grid - 1 ? 2 : 1);
+      if (col <= 2) return 0;
+      if (col >= grid - 3) return 2;
+      return 1;
     }
 
     function depthNorm(mm) {
-      const clamped = Math.max(100, Math.min(3000, mm));
-      return (clamped - 100) / 2900;
+      const clamped = Math.max(100, Math.min(4000, mm));
+      return (clamped - 100) / 3900;
     }
 
     function freqFromDepth(mm) {
-      return 280 + (1 - depthNorm(mm)) * 1240;
+      return 280 + (1 - depthNorm(mm)) * 1000;
     }
 
-    function gainFromDepth(mm) {
-      return 0.04 + (1 - depthNorm(mm)) * 0.22;
+    function silenceM() { return Number(silenceRangeEl.value) / 10; }
+    function criticalM() { return Number(criticalRangeEl.value) / 100; }
+
+    // Відстань -> темп біпів (Гц), логарифмічна шкала: детальніше поблизу.
+    function brrFromDistance(m) {
+      const crit = criticalM();
+      const sil = silenceM();
+      if (m <= crit) return Infinity; // критична зона: майже неперервно
+      const t = Math.max(0, Math.min(1, (m - crit) / Math.max(0.05, sil - crit)));
+      return SND.maxRateHz * Math.pow(SND.minRateHz / SND.maxRateHz, t);
     }
 
     function ensureAudio() {
       if (!audioCtx) {
         const AudioCtor = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AudioCtor();
+        try {
+          audioCtx = new AudioCtor({ latencyHint: "interactive" });
+        } catch (_) {
+          audioCtx = new AudioCtor();
+        }
       }
       return audioCtx;
     }
 
-    function playTone({ freq, pan, gain, duration = 0.12, type = "sine" }) {
+    function masterGain() {
+      return Math.max(0, Math.min(1, Number(sonifyVolumeEl.value) / 100));
+    }
+
+    // Один біп з плавною атакою/спадом (5-10 мс), щоб не було клацань.
+    function playTone({ freq, pan, gain, duration = SND.beepSec, type = "sine", at = null }) {
       if (!audioEnabled || !audioCtx) return;
-      const now = audioCtx.currentTime;
+      const t0 = Math.max(audioCtx.currentTime + 0.005, at ?? 0);
       const osc = audioCtx.createOscillator();
       const panner = audioCtx.createStereoPanner();
       const amp = audioCtx.createGain();
-      const master = Math.max(0, Math.min(1, Number(sonifyVolumeEl.value) / 100));
+      const peak = Math.max(0.0001, gain * masterGain());
+      const a = SND.attackSec;
 
       osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), now);
-
-      amp.gain.setValueAtTime(0.0001, now);
-      amp.gain.exponentialRampToValueAtTime(Math.max(0.0001, gain * master), now + 0.01);
-      amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.frequency.setValueAtTime(freq, t0);
+      panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), t0);
+      amp.gain.setValueAtTime(0, t0);
+      amp.gain.linearRampToValueAtTime(peak, t0 + a);
+      amp.gain.setValueAtTime(peak, t0 + Math.max(a, duration - a));
+      amp.gain.linearRampToValueAtTime(0, t0 + duration);
 
       osc.connect(panner);
       panner.connect(amp);
       amp.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + duration + 0.02);
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.02);
     }
 
-    function extractValidSamples(frame) {
-      const samples = [];
-      const count = Math.min(frame.distances.length, frame.status ? frame.status.length : frame.distances.length);
+    // Earcon «сенсор не бачить» / «немає зв'язку»: два спадні тони по центру.
+    function playBlindCue(lost) {
+      const f1 = lost ? 330 : 660;
+      const f2 = lost ? 220 : 440;
+      playTone({ freq: f1, pan: 0, gain: 0.18, duration: 0.14, type: "sine" });
+      playTone({ freq: f2, pan: 0, gain: 0.18, duration: 0.2, type: "sine", at: audioCtx.currentTime + 0.18 });
+    }
+
+    // ---- Обробка кадру: валідація, геометрія, підлога, рівні ----
+    function processFrame(frame) {
+      const count = frame.distances.length;
+      const grid = gridSizeForZoneCount(count);
+      const useWeak = optWeakEl.checked;
+      const sensorH = Math.max(0.3, Number(sensorHeightEl.value) || 1.3);
+      let delta = null;
+      if (optFloorEl.checked && calibQuat && Array.isArray(frame.quat)) {
+        // поворот відносно пози калібрування (стою рівно, сенсор дивиться вперед)
+        delta = calibQuat.clone().invert().multiply(rotRoot.quaternion);
+      }
+      const obstacles = [];
+      let valid = 0;
+      const v = new THREE.Vector3();
+
       for (let i = 0; i < count; i++) {
         const mm = Number(frame.distances[i] || 0);
-        const ok = (!frame.status || frame.status[i] === 5) && mm > 0;
-        if (ok) {
-          samples.push({ index: i, mm, pan: zoneToPan(i, count), row: zoneToRow(i, count), zoneCount: count });
+        const st = frame.status ? frame.status[i] : 5;
+        let ok = st === 5 && mm > 0;
+        if (!ok && useWeak && (st === 6 || st === 9) && mm > 0) {
+          // 6/9 приймаємо лише якщо в попередньому кадрі зона теж була близько
+          const ps = prevStatus[i];
+          ok = (ps === 5 || ps === 6 || ps === 9) && Math.abs((prevDist[i] || 0) - mm) < 150;
+        }
+        prevStatus[i] = st;
+        prevDist[i] = mm;
+        if (!ok) continue;
+        valid++;
+
+        const { col, row } = zoneColRow(i, grid);
+        const dir = zoneDir(row * grid + col, grid); // x вправо, y вгору, z вперед
+        const m = mm / 1000;
+        let head;
+        if (delta) {
+          v.set(dir[0] * m, dir[1] * m, dir[2] * m).applyQuaternion(delta);
+          const h = sensorH + v.y;           // висота точки над підлогою
+          if (h < SND.floorMarginM) continue; // підлога
+          if (h > SND.ceilingM) continue;     // стеля
+          head = h > sensorH + SND.headAboveSensorM;
+        } else {
+          head = row < Math.max(1, Math.floor(grid / 4)); // верхній рядок(и)
+        }
+        obstacles.push({ m, col, row, grid, sector: colToSector(col, grid), head, pan: grid <= 1 ? 0 : (col / (grid - 1)) * 2 - 1 });
+      }
+      return { obstacles, valid, count, grid };
+    }
+
+    // Пріоритет: рівень голови трохи важливіший (−0.3 м «бонус»).
+    function priorityKey(o) { return o.m - (o.head ? 0.3 : 0); }
+
+    function nearestOf(list) {
+      let best = null;
+      for (const o of list) if (!best || priorityKey(o) < priorityKey(best)) best = o;
+      return best;
+    }
+
+    // Оновити потік: згладжування EMA + гістерезис вмикання/вимикання.
+    function updateStream(s, o) {
+      const sil = silenceM();
+      if (!o) { s.active = false; s.d = null; return; }
+      s.d = (s.d == null || !s.active) ? o.m : (SND.emaAlpha * o.m + (1 - SND.emaAlpha) * s.d);
+      s.head = o.head;
+      s.pan = o.pan;
+      const limit = s.active ? sil + SND.hysteresisM : sil;
+      const wasActive = s.active;
+      s.active = s.d < limit;
+      if (s.active && !wasActive && audioCtx) {
+        // зсув старту між секторами, щоб біпи не збігалися
+        s.next = audioCtx.currentTime + 0.01 + s.sector * 0.07;
+      }
+    }
+
+    function sonifyFrame() {
+      const algo = sonifyAlgoEl.value;
+      const obs = scene3 ? scene3.obstacles : [];
+      if (algo === "parktronic") {
+        const o = nearestOf(obs);
+        updateStream(streams[1], o ? { ...o } : null);
+        streams[1].sector = 1;
+        streams[0].active = false; streams[2].active = false;
+      } else if (algo === "sectors") {
+        for (let k = 0; k < 3; k++) {
+          updateStream(streams[k], nearestOf(obs.filter((o) => o.sector === k)));
+        }
+      } else {
+        for (const s of streams) s.active = false;
+      }
+    }
+
+    // Планувальник біпів (кожні 20 мс). Темп змінюється лише на межі біпа.
+    function audioLoop() {
+      if (!audioEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const algo = sonifyAlgoEl.value;
+      const nowMs = performance.now();
+
+      // «Немає зв'язку» / «сенсор не бачить»
+      const lost = nowMs - lastStreamOkAt > SND.streamLostMs;
+      if (optBlindEl.checked && !sweepRunning) {
+        const blind = lowValidSince != null && nowMs - lowValidSince > SND.blindHoldMs;
+        if ((lost || blind) && nowMs - lastBlindCueAt > SND.blindRepeatMs) {
+          lastBlindCueAt = nowMs;
+          playBlindCue(lost);
         }
       }
-      return samples;
-    }
+      if (lost || sweepRunning) return;
 
-    function sonifyNearestPing(samples) {
-      const nearest = samples.reduce((a, b) => (a.mm < b.mm ? a : b));
-      playTone({
-        freq: freqFromDepth(nearest.mm),
-        pan: nearest.pan,
-        gain: gainFromDepth(nearest.mm) * 1.1,
-        duration: 0.12,
-        type: "triangle"
-      });
-    }
-
-    function sonifySweepMelody(samples) {
-      const zoneCount = samples[0].zoneCount;
-      const grid = gridSizeForZoneCount(zoneCount);
-      const current = samples
-        .filter((s) => (s.index % grid) === sweepColumn)
-        .sort((a, b) => a.mm - b.mm)[0];
-      sweepColumn = (sweepColumn + 1) % grid;
-      if (!current) return;
-      const rowNorm = grid <= 1 ? 0 : current.row / (grid - 1);
-      playTone({
-        freq: freqFromDepth(current.mm) + rowNorm * 180,
-        pan: current.pan,
-        gain: gainFromDepth(current.mm),
-        duration: 0.14,
-        type: "sine"
-      });
-    }
-
-    function sonifyStereoBands(samples) {
-      const byBand = {
-        left: samples.filter((s) => s.pan < -0.33).sort((a, b) => a.mm - b.mm)[0],
-        center: samples.filter((s) => s.pan >= -0.33 && s.pan <= 0.33).sort((a, b) => a.mm - b.mm)[0],
-        right: samples.filter((s) => s.pan > 0.33).sort((a, b) => a.mm - b.mm)[0]
-      };
-      if (byBand.left) {
-        playTone({ freq: freqFromDepth(byBand.left.mm), pan: -0.82, gain: gainFromDepth(byBand.left.mm), duration: 0.1, type: "square" });
+      if (algo === "free_path") {
+        runFreePath(now);
+        return;
       }
-      if (byBand.center) {
-        playTone({ freq: freqFromDepth(byBand.center.mm) * 0.95, pan: 0.0, gain: gainFromDepth(byBand.center.mm) * 0.9, duration: 0.11, type: "triangle" });
-      }
-      if (byBand.right) {
-        playTone({ freq: freqFromDepth(byBand.right.mm), pan: 0.82, gain: gainFromDepth(byBand.right.mm), duration: 0.1, type: "square" });
+
+      const centerCritical = streams[1].active && streams[1].d <= criticalM();
+      for (const s of streams) {
+        if (!s.active) continue;
+        if (now + 0.03 < s.next) continue;
+        const rate = brrFromDistance(s.d);
+        const critical = !isFinite(rate);
+        const dur = critical ? 0.11 : SND.beepSec;
+        const interval = critical ? 0.12 : 1 / rate;
+        const base = algo === "sectors" ? SND.bodyFreq[s.sector] : 523.25;
+        const freq = s.head ? base * Math.pow(2, SND.headSemitones / 12) : base;
+        const type = s.head ? "square" : (algo === "sectors" && s.sector === 1 ? "sine" : "triangle");
+        let gain = s.head ? 0.12 : 0.22;
+        if (algo === "sectors" && s.sector !== 1 && centerCritical) gain *= 0.4; // приглушити боки
+        const pan = algo === "sectors" ? SND.pans[s.sector] : SND.pans[colPanIndex(s.pan)];
+        const at = Math.max(now + 0.005, s.next);
+        playTone({ freq, pan, gain, duration: dur, type, at });
+        s.next = at + interval;
       }
     }
 
-    function sonifyDepthTriad(samples) {
-      const nearest = [...samples].sort((a, b) => a.mm - b.mm).slice(0, 3);
-      const intervals = [1.0, 1.26, 1.5];
-      for (let i = 0; i < nearest.length; i++) {
-        const s = nearest[i];
+    function colPanIndex(pan) {
+      if (pan < -0.34) return 0;
+      if (pan > 0.34) return 2;
+      return 1;
+    }
+
+    // «Вільний прохід»: якщо центр заблоковано, тон з боку найвільнішого сектора.
+    let freePathNext = 0;
+    function runFreePath(now) {
+      if (!scene3 || now < freePathNext) return;
+      const sil = silenceM();
+      const near = [Infinity, Infinity, Infinity];
+      for (const o of scene3.obstacles) near[o.sector] = Math.min(near[o.sector], o.m);
+      if (near[1] >= sil) { freePathNext = now + 0.2; return; } // попереду вільно: тиша
+      let best = 0;
+      for (let k = 1; k < 3; k++) if (near[k] > near[best]) best = k;
+      if (near[best] < 0.8) {
+        playTone({ freq: 220, pan: 0, gain: 0.2, duration: 0.25, type: "triangle" }); // глухий кут
+      } else {
+        playTone({ freq: 330, pan: SND.pans[best], gain: 0.16, duration: 0.18, type: "sine" });
+      }
+      freePathNext = now + 1.0;
+    }
+
+    // «Огляд» на вимогу: розгортка стовпців зліва направо, тон = відстань.
+    async function runSweep() {
+      if (!audioEnabled || !audioCtx || !latestFrame || sweepRunning) return;
+      sweepRunning = true;
+      const count = latestFrame.distances.length;
+      const grid = gridSizeForZoneCount(count);
+      const st = processFrame(latestFrame);
+      const t0 = audioCtx.currentTime + 0.25;
+      const step = 0.16;
+      playTone({ freq: 880, pan: -1, gain: 0.1, duration: 0.04, at: t0 - 0.2 }); // маркер старту
+      for (let c = 0; c < grid; c++) {
+        const col = st.obstacles.filter((o) => o.col === c);
+        const o = nearestOf(col);
+        if (!o) continue;
         playTone({
-          freq: freqFromDepth(s.mm) * intervals[i],
-          pan: s.pan,
-          gain: gainFromDepth(s.mm) * (0.9 - i * 0.15),
-          duration: 0.16,
-          type: "sine"
+          freq: freqFromDepth(o.m * 1000), pan: grid <= 1 ? 0 : (c / (grid - 1)) * 2 - 1,
+          gain: 0.2, duration: 0.12, type: o.head ? "square" : "sine", at: t0 + c * step
         });
       }
+      setTimeout(() => { sweepRunning = false; }, (0.25 + grid * step + 0.2) * 1000);
     }
 
-    function runSonificationStep() {
-      if (!audioEnabled || !latestFrame) return;
-      const samples = extractValidSamples(latestFrame);
-      if (samples.length === 0) return;
+    function describeNearest() {
+      if (performance.now() - lastStreamOkAt > SND.streamLostMs) return "немає зв'язку з сенсором";
+      if (!scene3) return "немає даних";
+      if (lowValidSince != null) return "сенсор не бачить";
+      const o = nearestOf(scene3.obstacles);
+      if (!o || o.m >= silenceM()) return `вільно до ${silenceM().toFixed(1).replace(".", ",")} м`;
+      const side = ["ліворуч", "попереду", "праворуч"][o.sector];
+      const dist = o.m.toFixed(1).replace(".", ",");
+      return `${dist} метра, ${side}${o.head ? ", на рівні голови" : ""}`;
+    }
+
+    function speakNearest() {
+      const text = describeNearest();
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "uk-UA";
+      window.speechSynthesis.speak(u);
+    }
+
+    function updateStatusText() {
       const algo = sonifyAlgoEl.value;
-      if (algo === "nearest_ping") sonifyNearestPing(samples);
-      if (algo === "sweep_melody") sonifySweepMelody(samples);
-      if (algo === "stereo_bands") sonifyStereoBands(samples);
-      if (algo === "depth_triad") sonifyDepthTriad(samples);
+      let text = describeNearest();
+      if (audioEnabled && algo !== "free_path") {
+        const act = streams.filter((s) => s.active);
+        if (act.length === 0 && !text.startsWith("вільно") && text !== "сенсор не бачить" && !text.startsWith("немає")) text = `тиша (${text})`;
+      }
+      soundStatusEl.textContent = text;
+      const parts = [];
+      if (audioCtx) {
+        const out = ((audioCtx.baseLatency || 0) + (audioCtx.outputLatency || 0)) * 1000;
+        parts.push(`аудіо ~${Math.round(out)} мс`);
+      }
+      if (latestFrame && typeof latestFrame.age_ms === "number") parts.push(`кадр ${latestFrame.age_ms} мс`);
+      parts.push(`опит ${POLL_MS} мс`);
+      latencyEl.textContent = parts.join(", ");
     }
 
-    function restartSonificationTimer() {
-      if (sonifyTimer) {
-        clearInterval(sonifyTimer);
-        sonifyTimer = null;
+    function startAudioLoop() {
+      if (audioLoopTimer) clearInterval(audioLoopTimer);
+      audioLoopTimer = audioEnabled ? setInterval(audioLoop, 20) : null;
+    }
+
+    function calibrate() {
+      if (!latestFrame || !Array.isArray(latestFrame.quat)) {
+        soundStatusEl.textContent = "калібрування: немає даних IMU";
+        return;
       }
-      if (!audioEnabled) return;
-      const rate = Math.max(4, Math.min(20, Number(sonifyRateEl.value) || 10));
-      sonifyRateValueEl.textContent = String(rate);
-      sonifyTimer = setInterval(runSonificationStep, Math.round(1000 / rate));
+      calibQuat = rotRoot.quaternion.clone();
+      optFloorEl.checked = true;
+      soundStatusEl.textContent = "калібрування збережено";
+      if (audioEnabled) playTone({ freq: 660, pan: 0, gain: 0.15, duration: 0.08 });
     }
 
     async function syncResolutionConfig() {
@@ -438,31 +670,55 @@
 
     sonifyAlgoEl.addEventListener("change", () => {
       sonifyHelpEl.textContent = sonifyAlgorithmInfo[sonifyAlgoEl.value] || "";
+      for (const s of streams) s.active = false;
     });
-    sonifyRateEl.addEventListener("input", () => {
-      sonifyRateValueEl.textContent = sonifyRateEl.value;
-      restartSonificationTimer();
+    silenceRangeEl.addEventListener("input", () => {
+      silenceRangeValueEl.textContent = silenceM().toFixed(1);
     });
-    audioToggle.addEventListener("click", async () => {
+    criticalRangeEl.addEventListener("input", () => {
+      criticalRangeValueEl.textContent = criticalM().toFixed(2);
+    });
+    calibBtn.addEventListener("click", calibrate);
+    speakBtn.addEventListener("click", speakNearest);
+    sweepBtn.addEventListener("click", runSweep);
+
+    async function toggleAudio() {
       try {
         if (!audioEnabled) {
           ensureAudio();
           await audioCtx.resume();
           audioEnabled = true;
-          audioToggle.textContent = "Disable Audio";
-          audioStateEl.textContent = "on";
+          audioToggle.textContent = "Вимкнути звук (A)";
+          audioStateEl.textContent = "увімк.";
           audioStateEl.style.color = "#86efac";
-          restartSonificationTimer();
+          playTone({ freq: 523.25, pan: 0, gain: 0.12, duration: 0.08 });
         } else {
           audioEnabled = false;
-          audioToggle.textContent = "Enable Audio";
-          audioStateEl.textContent = "off";
+          audioToggle.textContent = "Увімкнути звук (A)";
+          audioStateEl.textContent = "вимк.";
           audioStateEl.style.color = "#cbd5e1";
-          restartSonificationTimer();
+          for (const s of streams) s.active = false;
         }
+        startAudioLoop();
       } catch (err) {
         netEl.textContent = `Audio error: ${err.message}`;
         netEl.style.color = "#fca5a5";
+      }
+    }
+    audioToggle.addEventListener("click", toggleAudio);
+
+    // Клавіатура (зручно незрячому користувачу з ноутбуком / BT-клавіатурою)
+    window.addEventListener("keydown", (e) => {
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
+      const k = e.key.toLowerCase();
+      if (k === "a" || k === "ф") toggleAudio();
+      else if (k === "s" || k === "і" || k === "ы") speakNearest();
+      else if (k === "c" || k === "с") calibrate();
+      else if (k === " ") { e.preventDefault(); runSweep(); }
+      else if (k === "1" || k === "2" || k === "3") {
+        sonifyAlgoEl.selectedIndex = Number(k) - 1;
+        sonifyAlgoEl.dispatchEvent(new Event("change"));
+        if (audioEnabled) playTone({ freq: 440 * Number(k), pan: 0, gain: 0.1, duration: 0.06 });
       }
     });
 
@@ -529,6 +785,21 @@
           rotRoot.rotation.set(e.roll, e.pitch, e.yaw, "XYZ");
         }
 
+        lastStreamOkAt = performance.now();
+        if (d.frame !== lastFrameNo) {
+          lastFrameNo = d.frame;
+          lastFrameAt = lastStreamOkAt;
+          scene3 = processFrame(d);
+          const frac = scene3.count ? scene3.valid / scene3.count : 0;
+          if (frac < SND.blindFraction) {
+            if (lowValidSince == null) lowValidSince = lastStreamOkAt;
+          } else {
+            lowValidSince = null;
+          }
+          sonifyFrame();
+        }
+        updateStatusText();
+
         frameEl.textContent = d.frame ?? "-";
         ageEl.textContent = (d.age_ms ?? "-").toString();
         validEl.textContent = String(valid);
@@ -541,11 +812,19 @@
       }
     }
 
+    // Опитування /latest ланцюжком (без накопичення запитів). 50 мс замість 120:
+    // менша затримка до звуку (бюджет ~70 мс, див. docs/sonification).
+    const POLL_MS = 50;
+    async function pollLoop() {
+      const t0 = performance.now();
+      await tick();
+      setTimeout(pollLoop, Math.max(0, POLL_MS - (performance.now() - t0)));
+    }
+
     syncResolutionConfig();
     sonifyHelpEl.textContent = sonifyAlgorithmInfo[sonifyAlgoEl.value];
-    sonifyRateValueEl.textContent = sonifyRateEl.value;
-    setInterval(tick, 120);
-    tick();
+    pollLoop();
+    setInterval(() => { if (performance.now() - lastStreamOkAt > SND.streamLostMs) updateStatusText(); }, 500);
 
     window.addEventListener("resize", () => {
       camera.aspect = window.innerWidth / window.innerHeight;
